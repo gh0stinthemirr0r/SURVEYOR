@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Frontend build output
+dist/
+
+# Rust / Tauri build artifacts
+src-tauri/target/
+src-tauri/gen/
+
+# Local app runtime data & logs
+surveyor-data/
+*.log
+
+# OS / Editor noise
+.DS_Store
+Thumbs.db
+*.local
+.vscode/
+.idea/
+
+# Release checksums (uploaded as release asset)
+SHA256SUMS.txt

@@ -1,0 +1,27 @@
+{
+  "name": "surveyor-v2",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/run-no-hash.mjs vite",
+    "build": "node scripts/run-no-hash.mjs vite build",
+    "check": "node scripts/run-no-hash.mjs svelte-check --tsconfig ./tsconfig.json",
+    "tauri": "node scripts/run-no-hash.mjs tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-dialog": "^2",
+    "lucide-svelte": "^0.475.0",
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^5",
+    "@tauri-apps/cli": "^2",
+    "@types/three": "^0.172.0",
+    "svelte": "^5",
+    "svelte-check": "^4.1.4",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  }
+}
