@@ -550,8 +550,8 @@ export function buildPreviewShowcase(): DemoShowcasePayload {
     destination: 'core-eu-west.orbital.net',
     resolvedIp: '185.199.108.153',
     hops: [
-      { hopNumber: 1, ip: '10.24.0.1', hostname: 'core-gw-01.orbital.net', rttsMs: [1.1, 1.3, 1.2], avgRttMs: 1.2, packetLossPct: 0, timedOut: false, isDestination: false, asnHint: 'RFC1918' },
-      { hopNumber: 2, ip: '172.16.40.2', hostname: 'edge-peering.isp.local', rttsMs: [4.5, 4.2, 4.8], avgRttMs: 4.5, packetLossPct: 0, timedOut: false, isDestination: false, asnHint: 'RFC1918' },
+      { hopNumber: 1, ip: '10.24.0.1', hostname: 'core-gw-01.orbital.net', rttsMs: [1.1, 1.3, 1.2], avgRttMs: 1.2, packetLossPct: 0, timedOut: false, isDestination: false, asnHint: 'Private network' },
+      { hopNumber: 2, ip: '172.16.40.2', hostname: 'edge-peering.isp.local', rttsMs: [4.5, 4.2, 4.8], avgRttMs: 4.5, packetLossPct: 0, timedOut: false, isDestination: false, asnHint: 'Private network' },
       { hopNumber: 3, ip: '203.0.113.17', hostname: 'agg-sjc-01.transit.net', rttsMs: [11.4, 12.1, 11.8], avgRttMs: 11.8, packetLossPct: 0, timedOut: false, isDestination: false, asnHint: 'AS64512' },
       { hopNumber: 4, ip: null, hostname: null, rttsMs: [null, null, null], avgRttMs: null, packetLossPct: 100, timedOut: true, isDestination: false, asnHint: null },
       { hopNumber: 5, ip: '198.51.100.44', hostname: 'bb-nyc-02.backbone.net', rttsMs: [42.0, 44.2, 41.5], avgRttMs: 42.6, packetLossPct: 0, timedOut: false, isDestination: false, asnHint: 'AS3356' },
@@ -570,19 +570,34 @@ export function buildPreviewShowcase(): DemoShowcasePayload {
 
   const baselineSnapshot: ScanSnapshot = {
     id: 'demo-baseline',
-    label: 'Baseline — 7d Ago',
+    label: 'Sample network, last week',
     targets: '10.24.0.0/24',
     createdAt: new Date(Date.now() - 7 * 86400_000).toISOString(),
     hostCount: 13,
     portCount: 30,
     vulnCount: 11,
     avgRisk: 39.2,
-    hosts: hosts.slice(0, 12),
+    hosts: [
+      ...hosts.slice(0, 12),
+      makeHost(
+        '10.24.0.19',
+        'old-jenkins.orbital.net',
+        'server',
+        'Linux (Ubuntu 20.04)',
+        '00:50:56:81:A0:19',
+        'VMware Virtual',
+        64,
+        11.2,
+        [makePort(8080, 'http', 'Jetty', '9.4', 'HTTP/1.1 200 OK', 11.4, 'web')],
+        [],
+        12,
+      ),
+    ],
   };
 
   const currentSnapshot: ScanSnapshot = {
     id: 'demo-current',
-    label: 'Showcase Fleet — Current',
+    label: 'Sample network, today',
     targets: '10.24.0.0/24',
     createdAt: now,
     hostCount: hosts.length,

@@ -3,7 +3,7 @@ use crate::models::{
     DemoShowcasePayload, HopInfo, HostScanResult, PortInfo, RouteInfo, TlsInfo,
 };
 use crate::vuln_db::analyze_vulnerabilities;
-use chrono::Utc;
+use chrono::{Duration, Utc};
 use std::collections::BTreeMap;
 
 fn port(
@@ -289,7 +289,7 @@ pub fn build_demo_showcase() -> DemoShowcasePayload {
         ),
     ];
 
-    // Baseline snapshot slightly older for compelling Diff Matrix visualization
+    // An older snapshot with a few differences, so Changes has something to show
     let mut baseline_hosts = hosts[..12].to_vec();
     if let Some(ingress) = baseline_hosts.iter_mut().find(|h| h.ip == "10.24.0.14") {
         ingress.ports.retain(|p| p.port != 80);
@@ -313,16 +313,21 @@ pub fn build_demo_showcase() -> DemoShowcasePayload {
         vec![port(8080, "http", "Jetty", "9.4", "HTTP/1.1 200 OK", 11.4, "web", None)],
     ));
 
-    let baseline_snapshot = build_snapshot("Baseline — 7d Ago".into(), "10.24.0.0/24".into(), baseline_hosts);
-    let current_snapshot = build_snapshot("Showcase Fleet — Current".into(), "10.24.0.0/24".into(), hosts.clone());
+    // Fixed ids, so opening the sample again replaces its snapshots instead of pushing real scans
+    // out of the history.
+    let mut baseline_snapshot = build_snapshot("Sample network, last week".into(), "10.24.0.0/24".into(), baseline_hosts);
+    baseline_snapshot.id = "demo-baseline".into();
+    baseline_snapshot.created_at = (Utc::now() - Duration::days(7)).to_rfc3339();
+    let mut current_snapshot = build_snapshot("Sample network, today".into(), "10.24.0.0/24".into(), hosts.clone());
+    current_snapshot.id = "demo-current".into();
     let diff = compute_diff(&baseline_snapshot, &current_snapshot);
 
     let route = RouteInfo {
         destination: "core-eu-west.orbital.net".into(),
         resolved_ip: Some("185.199.108.153".into()),
         hops: vec![
-            HopInfo { hop_number: 1, ip: Some("10.24.0.1".into()), hostname: Some("core-gw-01.orbital.net".into()), rtts_ms: vec![Some(1.1), Some(1.3), Some(1.2)], avg_rtt_ms: Some(1.2), packet_loss_pct: 0.0, timed_out: false, is_destination: false, asn_hint: Some("RFC1918".into()) },
-            HopInfo { hop_number: 2, ip: Some("172.16.40.2".into()), hostname: Some("edge-peering.isp.local".into()), rtts_ms: vec![Some(4.5), Some(4.2), Some(4.8)], avg_rtt_ms: Some(4.5), packet_loss_pct: 0.0, timed_out: false, is_destination: false, asn_hint: Some("RFC1918".into()) },
+            HopInfo { hop_number: 1, ip: Some("10.24.0.1".into()), hostname: Some("core-gw-01.orbital.net".into()), rtts_ms: vec![Some(1.1), Some(1.3), Some(1.2)], avg_rtt_ms: Some(1.2), packet_loss_pct: 0.0, timed_out: false, is_destination: false, asn_hint: Some("Private network".into()) },
+            HopInfo { hop_number: 2, ip: Some("172.16.40.2".into()), hostname: Some("edge-peering.isp.local".into()), rtts_ms: vec![Some(4.5), Some(4.2), Some(4.8)], avg_rtt_ms: Some(4.5), packet_loss_pct: 0.0, timed_out: false, is_destination: false, asn_hint: Some("Private network".into()) },
             HopInfo { hop_number: 3, ip: Some("203.0.113.17".into()), hostname: Some("agg-sjc-01.transit.net".into()), rtts_ms: vec![Some(11.4), Some(12.1), Some(11.8)], avg_rtt_ms: Some(11.8), packet_loss_pct: 0.0, timed_out: false, is_destination: false, asn_hint: Some("AS64512".into()) },
             HopInfo { hop_number: 4, ip: None, hostname: None, rtts_ms: vec![None, None, None], avg_rtt_ms: None, packet_loss_pct: 100.0, timed_out: true, is_destination: false, asn_hint: None },
             HopInfo { hop_number: 5, ip: Some("198.51.100.44".into()), hostname: Some("bb-nyc-02.backbone.net".into()), rtts_ms: vec![Some(42.0), Some(44.2), Some(41.5)], avg_rtt_ms: Some(42.6), packet_loss_pct: 0.0, timed_out: false, is_destination: false, asn_hint: Some("AS3356".into()) },
@@ -345,5 +350,20 @@ pub fn build_demo_showcase() -> DemoShowcasePayload {
         baseline_snapshot,
         current_snapshot,
         diff,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sample_snapshots_keep_their_ids() {
+        let (a, b) = (build_demo_showcase(), build_demo_showcase());
+        assert_eq!(a.baseline_snapshot.id, b.baseline_snapshot.id);
+        assert_eq!(a.current_snapshot.id, b.current_snapshot.id);
+        assert_eq!(a.diff.baseline_id, a.baseline_snapshot.id);
+        assert_eq!(a.diff.target_id, a.current_snapshot.id);
+        assert!(a.baseline_snapshot.created_at < a.current_snapshot.created_at);
     }
 }

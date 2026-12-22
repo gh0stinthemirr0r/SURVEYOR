@@ -1,7 +1,7 @@
 use crate::models::NetworkContextInfo;
 use ipnet::IpNet;
 use regex::Regex;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::sync::OnceLock;
 use tokio::net::lookup_host;
@@ -49,13 +49,13 @@ pub async fn parse_targets(input: &str) -> Result<(Vec<(String, Option<String>)>
         .collect();
 
     if tokens.is_empty() {
-        return Err("Enter at least one IP address, hostname, range, or CIDR block.".into());
+        return Err("Enter an address, hostname, range or CIDR block.".into());
     }
 
     for token in tokens {
         if results.len() >= MAX_EXPANDED_HOSTS {
             warnings.push(format!(
-                "Target expansion capped at {} hosts to keep scans responsive.",
+                "A scan covers at most {} addresses. The rest were left out.",
                 MAX_EXPANDED_HOSTS
             ));
             break;
@@ -65,7 +65,7 @@ pub async fn parse_targets(input: &str) -> Result<(Vec<(String, Option<String>)>
         if token.contains('/') {
             let net: IpNet = token
                 .parse()
-                .map_err(|e| format!("Invalid CIDR '{}': {}", token, e))?;
+                .map_err(|e| format!("'{}' is not a valid address block. {}", token, e))?;
             let hosts_iter: Box<dyn Iterator<Item = IpAddr>> = match net {
                 IpNet::V4(v4) => Box::new(v4.hosts().map(IpAddr::V4)),
                 IpNet::V6(v6) => Box::new(v6.hosts().map(IpAddr::V6)),
@@ -74,7 +74,7 @@ pub async fn parse_targets(input: &str) -> Result<(Vec<(String, Option<String>)>
             for ip in hosts_iter {
                 if results.len() >= MAX_EXPANDED_HOSTS {
                     warnings.push(format!(
-                        "CIDR '{}' exceeded cap of {} hosts; remaining addresses truncated.",
+                        "{} is too large: a scan covers at most {} addresses. The rest were left out.",
                         token, MAX_EXPANDED_HOSTS
                     ));
                     break;
@@ -102,7 +102,7 @@ pub async fn parse_targets(input: &str) -> Result<(Vec<(String, Option<String>)>
                     for last in o[3]..=end_octet {
                         if results.len() >= MAX_EXPANDED_HOSTS {
                             warnings.push(format!(
-                                "Range '{}' exceeded cap of {} hosts.",
+                                "{} is too large: a scan covers at most {} addresses. The rest were left out.",
                                 token, MAX_EXPANDED_HOSTS
                             ));
                             break;
@@ -122,7 +122,7 @@ pub async fn parse_targets(input: &str) -> Result<(Vec<(String, Option<String>)>
                     for val in start_u..=end_u {
                         if results.len() >= MAX_EXPANDED_HOSTS {
                             warnings.push(format!(
-                                "Range '{}' exceeded cap of {} hosts.",
+                                "{} is too large: a scan covers at most {} addresses. The rest were left out.",
                                 token, MAX_EXPANDED_HOSTS
                             ));
                             break;
@@ -148,7 +148,7 @@ pub async fn parse_targets(input: &str) -> Result<(Vec<(String, Option<String>)>
 
         // Hostname
         if !is_safe_destination(token) {
-            warnings.push(format!("Skipped invalid target token '{}'.", token));
+            warnings.push(format!("Skipped '{}', which is not an address, range or hostname.", token));
             continue;
         }
 
@@ -171,11 +171,11 @@ pub async fn parse_targets(input: &str) -> Result<(Vec<(String, Option<String>)>
                         results.push((s, Some(token.to_string())));
                     }
                 } else {
-                    warnings.push(format!("Hostname '{}' resolved to no addresses.", token));
+                    warnings.push(format!("No address was found for {}.", token));
                 }
             }
             Err(e) => {
-                warnings.push(format!("DNS lookup failed for '{}': {}", token, e));
+                warnings.push(format!("The name {} could not be looked up. {}", token, e));
             }
         }
     }
@@ -251,33 +251,62 @@ pub fn detect_network_context() -> NetworkContextInfo {
     }
 }
 
-/// Parses `arp -a` output on Windows/Unix into IP -> normalized MAC map.
-pub async fn load_arp_table() -> BTreeMap<String, String> {
-    let mut map = BTreeMap::new();
+/// The ARP table, which lists the MAC address that answered for each IP address.
+///
+/// Routers with proxy ARP (common on Aruba and other controller-based networks)
+/// answer for every address in the subnet, used or not. A MAC address listed
+/// against several IP addresses is therefore no proof that a host is there.
+#[derive(Debug, Default)]
+pub struct ArpTable {
+    macs: BTreeMap<String, String>,
+    shared: BTreeSet<String>,
+}
+
+impl ArpTable {
+    pub fn parse(text: &str) -> Self {
+        static RE: OnceLock<Regex> = OnceLock::new();
+        let re = RE.get_or_init(|| {
+            Regex::new(r"(\d{1,3}(?:\.\d{1,3}){3})\)?\s+(?:at\s+)?([0-9a-fA-F]{2}(?:[:-][0-9a-fA-F]{2}){5})")
+                .expect("valid arp regex")
+        });
+
+        let mut macs = BTreeMap::new();
+        for cap in re.captures_iter(text) {
+            let mac = cap[2].replace('-', ":").to_uppercase();
+            if mac != "FF:FF:FF:FF:FF:FF" && mac != "00:00:00:00:00:00" {
+                macs.insert(cap[1].to_string(), mac);
+            }
+        }
+
+        let mut seen = BTreeSet::new();
+        let shared = macs.values().filter(|m| !seen.insert(m.as_str())).cloned().collect();
+        Self { macs, shared }
+    }
+
+    pub fn mac(&self, ip: &str) -> Option<&str> {
+        self.macs.get(ip).map(String::as_str)
+    }
+
+    /// Whether one device answers for several addresses with this MAC address.
+    pub fn is_shared(&self, mac: &str) -> bool {
+        self.shared.contains(mac)
+    }
+
+    /// The MAC address of `ip`, unless another device is answering on its behalf.
+    pub fn own_mac(&self, ip: &str) -> Option<&str> {
+        self.mac(ip).filter(|m| !self.is_shared(m))
+    }
+}
+
+pub async fn load_arp_table() -> ArpTable {
     let mut cmd = tokio::process::Command::new("arp");
     cmd.arg("-a");
     configure_silent_command(&mut cmd);
 
-    let output = match tokio::time::timeout(std::time::Duration::from_secs(3), cmd.output()).await {
-        Ok(Ok(out)) => out,
-        _ => return map,
-    };
-
-    let text = String::from_utf8_lossy(&output.stdout);
-    static RE: OnceLock<Regex> = OnceLock::new();
-    let re = RE.get_or_init(|| {
-        Regex::new(r"(\d{1,3}(?:\.\d{1,3}){3})\s+([0-9a-fA-F]{2}[:-][0-9a-fA-F]{2}[:-][0-9a-fA-F]{2}[:-][0-9a-fA-F]{2}[:-][0-9a-fA-F]{2}[:-][0-9a-fA-F]{2})")
-            .expect("valid arp regex")
-    });
-
-    for cap in re.captures_iter(&text) {
-        let ip = cap[1].to_string();
-        let mac = cap[2].replace('-', ":").to_uppercase();
-        if mac != "FF:FF:FF:FF:FF:FF" && mac != "00:00:00:00:00:00" {
-            map.insert(ip, mac);
-        }
+    match tokio::time::timeout(std::time::Duration::from_secs(3), cmd.output()).await {
+        Ok(Ok(out)) => ArpTable::parse(&String::from_utf8_lossy(&out.stdout)),
+        _ => ArpTable::default(),
     }
-    map
 }
 
 pub fn lookup_mac_vendor(mac: &str) -> Option<String> {
@@ -303,6 +332,7 @@ pub fn lookup_mac_vendor(mac: &str) -> Option<String> {
         "00:E0:4C" | "52:54:00" => "Realtek / QEMU",
         "00:11:32" | "90:09:D0" => "Synology NAS",
         "00:FC:8B" | "44:65:0D" | "FC:A6:67" => "Amazon Technologies",
+        "34:3A:20" => "HPE Aruba",
         "3C:5A:B4" | "54:60:09" | "F4:F5:D8" => "Google LLC",
         _ => return None,
     };
@@ -337,5 +367,20 @@ mod tests {
         assert_eq!(lookup_mac_vendor("b8-27-eb-11-22-33").as_deref(), Some("Raspberry Pi"));
         assert_eq!(lookup_mac_vendor("00:50:56:AA:BB:CC").as_deref(), Some("VMware Virtual"));
         assert_eq!(lookup_mac_vendor("DE:AD:BE:EF:00:01"), None);
+    }
+
+    #[test]
+    fn a_mac_that_answers_for_several_addresses_is_not_a_host() {
+        let arp = ArpTable::parse(
+            "Interface: 203.0.113.50 --- 0xa\n\
+             \x20 Internet Address      Physical Address      Type\n\
+             \x20 203.0.113.1           02-00-00-00-00-01     dynamic\n\
+             \x20 203.0.113.7           02-00-00-00-00-01     dynamic\n\
+             \x20 203.0.113.9          02-00-00-00-00-09     dynamic\n",
+        );
+        assert_eq!(arp.mac("203.0.113.7"), Some("02:00:00:00:00:01"));
+        assert_eq!(arp.own_mac("203.0.113.7"), None);
+        assert_eq!(arp.own_mac("203.0.113.1"), None);
+        assert_eq!(arp.own_mac("203.0.113.9"), Some("02:00:00:00:00:09"));
     }
 }

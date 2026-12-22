@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "SURVEYOR",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "identifier": "com.surveyor.orbital",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -12,12 +12,12 @@
   "app": {
     "windows": [
       {
-        "title": "SURVEYOR — Network Intelligence",
+        "title": "Surveyor",
         "width": 1440,
         "height": 900,
         "minWidth": 1100,
         "minHeight": 700,
-        "backgroundColor": "#05070c",
+        "backgroundColor": "#23282c",
         "decorations": true,
         "resizable": true,
         "center": true

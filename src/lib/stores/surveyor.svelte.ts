@@ -1,41 +1,50 @@
+import { hostName, severityRank } from '../format';
 import type {
   HostScanResult,
-  HoverPayload,
   LogEntry,
+  LogLevel,
   NetworkContextInfo,
   PortPresetKind,
-  ProjectedLabel,
   PrometheusStatus,
   RouteInfo,
   ScanDiffResult,
   ScanProgressEvent,
   ScanSnapshot,
+  ThemePreference,
   TrafficMetricTick,
   TrafficSummary,
-  ViewMode,
+  View,
+  VulnerabilityMatch,
 } from '../types';
 
 let logSeq = 1;
 
-function nowTime(): string {
-  return new Date().toLocaleTimeString('en-US', { hour12: false });
+export interface FindingRow {
+  key: string;
+  host: HostScanResult;
+  finding: VulnerabilityMatch;
 }
 
-class SurveyorStore {
-  mode = $state<ViewMode>('topology');
-  hudVisible = $state(true);
-  leftRailOpen = $state(true);
-  modalOpen = $state<'settings' | 'export' | null>(null);
-  modalTab = $state<'scan' | 'prometheus' | 'visual' | 'export'>('scan');
+export const findingKey = (ip: string, v: VulnerabilityMatch): string => `${ip}|${v.id}|${v.port ?? ''}`;
 
-  // Network & Scan state
+class SurveyorStore {
+  view = $state<View>('network');
+  dialog = $state<'settings' | 'snapshots' | null>(null);
+
+  // Appearance
+  theme = $state<ThemePreference>('system');
+  resolvedTheme = $state<'light' | 'dark'>('light');
+  showLabels = $state(true);
+  mapExpanded = $state(false);
+
+  // Scan
   netContext = $state<NetworkContextInfo | null>(null);
-  targetInput = $state('127.0.0.1');
+  targetInput = $state('');
   presetKind = $state<PortPresetKind>('quick');
   customStart = $state(1);
   customEnd = $state(1024);
   timeoutMs = $state(650);
-  concurrency = $state(128);
+  concurrency = $state(512);
   scanUdp = $state(false);
   serviceDetection = $state(true);
   tlsInspection = $state(true);
@@ -44,101 +53,90 @@ class SurveyorStore {
   scanNonResponsive = $state(false);
 
   scanning = $state(false);
+  scanCancelling = $state(false);
   scanProgress = $state<ScanProgressEvent | null>(null);
-  hosts = $state<HostScanResult[]>([]);
+  hosts = $state.raw<HostScanResult[]>([]);
+  isSample = $state(false);
   selectedHostIp = $state<string | null>(null);
-  hostFilter = $state('');
+  selectedFinding = $state<string | null>(null);
+  /** Bumped when a selection made outside the map should bring the host into view. */
+  revealRequest = $state(0);
 
-  // Telemetry state
+  // Connection test
   trafficTarget = $state('1.1.1.1');
-  trafficPort = $state<string>('');
+  trafficPort = $state('');
   trafficDuration = $state(30);
   trafficRunning = $state(false);
-  trafficTicks = $state<TrafficMetricTick[]>([]);
-  trafficSummary = $state<TrafficSummary | null>(null);
+  trafficStopping = $state(false);
+  trafficTicks = $state.raw<TrafficMetricTick[]>([]);
+  trafficSummary = $state.raw<TrafficSummary | null>(null);
 
-  // Route state
+  // Route
   routeTarget = $state('1.1.1.1');
   routeMaxTtl = $state(20);
   routeRunning = $state(false);
-  routeInfo = $state<RouteInfo | null>(null);
+  routeCancelling = $state(false);
+  routeInfo = $state.raw<RouteInfo | null>(null);
   selectedHop = $state<number | null>(null);
 
-  // History / Diff Matrix state
-  snapshots = $state<ScanSnapshot[]>([]);
-  baselineId = $state<string>('');
-  targetSnapId = $state<string>('');
-  activeDiff = $state<ScanDiffResult | null>(null);
-  matrixView = $state<'threat' | 'diff'>('threat');
+  // Snapshots
+  snapshots = $state.raw<ScanSnapshot[]>([]);
+  baselineId = $state('');
+  targetSnapId = $state('');
+  activeDiff = $state.raw<ScanDiffResult | null>(null);
 
-  // 3D visual controls
-  autoOrbit = $state(true);
-  showLabels = $state(true);
-  bloomEnabled = $state(true);
-  bloomStrength = $state(0.62);
-  starfieldVisible = $state(true);
-
-  // Prometheus
+  // Metrics exporter
   promStatus = $state<PrometheusStatus>({
     running: false,
     port: 2112,
     url: 'http://127.0.0.1:2112/metrics',
   });
 
-  // Live 3D overlays
-  labels = $state<ProjectedLabel[]>([]);
-  hover = $state<HoverPayload | null>(null);
-
-  // Event log stream
-  logs = $state<LogEntry[]>([]);
+  logs = $state.raw<LogEntry[]>([]);
+  /** Error shown under the toolbar until dismissed. */
+  notice = $state<string | null>(null);
+  /** Something worth knowing about the current scan results, shown above the map. */
+  scanNote = $state<string | null>(null);
 
   selectedHost = $derived(this.hosts.find((h) => h.ip === this.selectedHostIp) ?? null);
 
-  filteredHosts = $derived.by(() => {
-    const q = this.hostFilter.trim().toLowerCase();
-    const list = q
-      ? this.hosts.filter(
-          (h) =>
-            h.ip.toLowerCase().includes(q) ||
-            (h.hostname?.toLowerCase().includes(q) ?? false) ||
-            h.osGuess.toLowerCase().includes(q) ||
-            h.deviceType.toLowerCase().includes(q),
-        )
-      : this.hosts;
-    return [...list].sort((a, b) => b.riskScore - a.riskScore || a.ip.localeCompare(b.ip));
-  });
+  findings = $derived.by<FindingRow[]>(() =>
+    this.hosts
+      .flatMap((host) =>
+        host.vulnerabilities.map((finding) => ({ key: findingKey(host.ip, finding), host, finding })),
+      )
+      .sort(
+        (a, b) =>
+          severityRank(a.finding.severity) - severityRank(b.finding.severity) ||
+          b.finding.cvss - a.finding.cvss ||
+          hostName(a.host).localeCompare(hostName(b.host)),
+      ),
+  );
 
   stats = $derived.by(() => {
-    const online = this.hosts.filter((h) => h.online).length;
-    const ports = this.hosts.reduce((acc, h) => acc + h.ports.length, 0);
-    const vulns = this.hosts.reduce((acc, h) => acc + h.vulnerabilities.length, 0);
-    const avgLatency =
-      online > 0
-        ? this.hosts.filter((h) => h.online).reduce((acc, h) => acc + h.latencyMs, 0) / online
-        : 0;
-    const avgRisk =
-      this.hosts.length > 0
-        ? this.hosts.reduce((acc, h) => acc + h.riskScore, 0) / this.hosts.length
-        : 0;
-    return { online, total: this.hosts.length, ports, vulns, avgLatency, avgRisk };
+    const online = this.hosts.filter((h) => h.online);
+    return {
+      total: this.hosts.length,
+      online: online.length,
+      ports: this.hosts.reduce((n, h) => n + h.ports.length, 0),
+      findings: this.findings.length,
+      avgLatency: online.length ? online.reduce((n, h) => n + h.latencyMs, 0) / online.length : 0,
+    };
   });
 
-  pushLog(text: string, level: LogEntry['level'] = 'info') {
-    this.logs = [
-      { id: logSeq++, time: nowTime(), level, text },
-      ...this.logs.slice(0, 49),
-    ];
+  log(text: string, level: LogLevel = 'info') {
+    const time = new Date().toLocaleTimeString('en-GB');
+    this.logs = [{ id: logSeq++, time, level, text }, ...this.logs.slice(0, 199)];
+  }
+
+  fail(text: string) {
+    this.log(text, 'error');
+    this.notice = text;
   }
 
   upsertHost(host: HostScanResult) {
-    const idx = this.hosts.findIndex((h) => h.ip === host.ip);
-    if (idx >= 0) {
-      const next = [...this.hosts];
-      next[idx] = host;
-      this.hosts = next;
-    } else {
-      this.hosts = [...this.hosts, host];
-    }
+    const known = this.hosts.some((h) => h.ip === host.ip);
+    this.hosts = known ? this.hosts.map((h) => (h.ip === host.ip ? host : h)) : [...this.hosts, host];
   }
 }
 

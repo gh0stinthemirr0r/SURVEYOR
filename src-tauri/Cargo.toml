@@ -1,7 +1,7 @@
 [package]
 name = "surveyor"
-version = "2.0.0"
-description = "SURVEYOR — Orbital Network Intelligence & 3D Telemetry Suite"
+version = "2.1.0"
+description = "Network scanner with a 3D map, vulnerability findings and change tracking"
 authors = ["Surveyor"]
 edition = "2021"
 

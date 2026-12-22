@@ -114,13 +114,13 @@ pub fn render_markdown(hosts: &[HostScanResult]) -> String {
     };
 
     let mut md = format!(
-        "# SURVEYOR Network Intelligence Report\n\n\
-         - **Generated**: `{}`\n\
-         - **Hosts Surveyed**: `{}`\n\
-         - **Open Ports**: `{}`\n\
-         - **Findings**: `{}`\n\
-         - **Mean Risk Index**: `{:.1} / 100`\n\n",
-        Utc::now().to_rfc3339(),
+        "# Network scan report\n\n\
+         - **Created**: {}\n\
+         - **Hosts**: {}\n\
+         - **Open ports**: {}\n\
+         - **Findings**: {}\n\
+         - **Average risk**: {:.0} of 100\n\n",
+        Utc::now().format("%-d %B %Y at %H:%M UTC"),
         hosts.len(),
         total_ports,
         total_vulns,
@@ -152,7 +152,7 @@ pub fn render_markdown(hosts: &[HostScanResult]) -> String {
         md.push('\n');
 
         if !h.ports.is_empty() {
-            md.push_str("| Port | Proto | Service | Product / Version | RTT |\n|---|---|---|---|---|\n");
+            md.push_str("| Port | Protocol | Service | Product | Latency |\n|---|---|---|---|---|\n");
             for p in &h.ports {
                 md.push_str(&format!(
                     "| {} | {} | {} | {} {} | {:.1} ms |\n",
@@ -163,10 +163,10 @@ pub fn render_markdown(hosts: &[HostScanResult]) -> String {
         }
 
         if !h.vulnerabilities.is_empty() {
-            md.push_str("### Security Findings\n\n");
+            md.push_str("### Findings\n\n");
             for v in &h.vulnerabilities {
                 md.push_str(&format!(
-                    "- **{}** [`{}` CVSS {:.1}] — {}  \n  *Remediation*: {}\n",
+                    "- **{}** [`{}` CVSS {:.1}] {}  \n  *Fix*: {}\n",
                     v.id,
                     v.severity.as_str().to_uppercase(),
                     v.cvss,
@@ -187,142 +187,158 @@ fn html_escape(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
+const REPORT_CSS: &str = r#"
+:root{color-scheme:light;--text:#1b2328;--text-2:#55636b;--line:#dbe1e4;--critical:#a81f1f;--high:#d4622a;--medium:#cfa224;--low:#7b8992}
+*{box-sizing:border-box}
+body{margin:0;padding:40px 24px 64px;background:#fff;color:var(--text);font:14px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:980px;margin:0 auto}
+h1{margin:0;font-size:28px;line-height:1.2}
+h2{margin:0;font-size:18px}
+h3{margin:18px 0 6px;font-size:14px}
+p{margin:4px 0}
+a{color:inherit}
+.lead{margin-top:8px;font-size:16px}
+.muted{color:var(--text-2)}
+table{width:100%;border-collapse:collapse}
+th,td{padding:7px 12px 7px 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--text-2);font-size:13px;font-weight:500}
+.num{text-align:right}
+.overview{margin:28px 0 12px}
+section{padding:26px 0 4px;border-top:2px solid var(--text);margin-top:32px;break-inside:avoid-page}
+.head{display:flex;justify-content:space-between;gap:24px}
+.risk{white-space:nowrap;font-weight:600}
+.sev{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:2px;background:var(--low)}
+.critical{background:var(--critical)}.high{background:var(--high)}.medium{background:var(--medium)}
+.finding{padding:10px 0;border-bottom:1px solid var(--line);break-inside:avoid}
+.finding b{font-weight:600}
+@media print{body{padding:0}section{margin-top:20px}*{print-color-adjust:exact}}
+"#;
+
+fn risk_class(score: f32) -> (&'static str, &'static str) {
+    if score >= 65.0 {
+        ("critical", "High risk")
+    } else if score >= 30.0 {
+        ("medium", "Elevated risk")
+    } else {
+        ("low", "Low risk")
+    }
+}
+
+fn severity_label(s: &Severity) -> &'static str {
+    match s {
+        Severity::Critical => "Critical",
+        Severity::High => "High",
+        Severity::Medium => "Medium",
+        Severity::Low => "Low",
+        Severity::Info => "Info",
+    }
+}
+
+fn count(n: usize, noun: &str) -> String {
+    format!("{} {}{}", n, noun, if n == 1 { "" } else { "s" })
+}
+
 pub fn render_html(hosts: &[HostScanResult]) -> String {
     let total_ports: usize = hosts.iter().map(|h| h.ports.len()).sum();
     let total_vulns: usize = hosts.iter().map(|h| h.vulnerabilities.len()).sum();
-    let critical_count: usize = hosts
+    let urgent: usize = hosts
         .iter()
         .flat_map(|h| &h.vulnerabilities)
         .filter(|v| matches!(v.severity, Severity::Critical | Severity::High))
         .count();
 
-    let mut cards = String::new();
-    for h in hosts {
-        let risk_color = if h.risk_score >= 65.0 {
-            "#ff3b6b"
-        } else if h.risk_score >= 30.0 {
-            "#ffb020"
-        } else {
-            "#00f5b4"
-        };
+    // Riskiest first: the overview doubles as a to-do list.
+    let mut ordered: Vec<&HostScanResult> = hosts.iter().collect();
+    ordered.sort_by(|a, b| b.risk_score.total_cmp(&a.risk_score));
 
-        let mut port_rows = String::new();
-        for p in &h.ports {
-            let tls_badge = p
-                .tls
-                .as_ref()
-                .map(|t| format!("<span class=\"pill cyan\">TLS {}</span>", html_escape(&t.grade)))
-                .unwrap_or_default();
-            port_rows.push_str(&format!(
-                "<tr><td class=\"mono accent\">{}</td><td>{}</td><td>{} {}</td><td>{} {}</td><td class=\"mono\">{:.1} ms</td></tr>",
-                p.port,
-                html_escape(&p.protocol.to_uppercase()),
-                html_escape(&p.service),
-                tls_badge,
-                html_escape(&p.product),
-                html_escape(&p.version),
-                p.response_time_ms
-            ));
-        }
+    let mut rows = String::new();
+    let mut sections = String::new();
+    for h in ordered {
+        let ip = html_escape(&h.ip);
+        let name = html_escape(h.hostname.as_deref().unwrap_or(""));
+        let (risk_cls, risk_text) = risk_class(h.risk_score);
 
-        let mut vuln_items = String::new();
-        for v in &h.vulnerabilities {
-            let sev_cls = v.severity.as_str();
-            vuln_items.push_str(&format!(
-                "<div class=\"vuln {}\"><div class=\"vuln-head\"><span class=\"mono\">{}</span><span>{}</span><span class=\"pill {}\">{} {:.1}</span></div><p>{}</p><p class=\"rem\">Remediation: {}</p></div>",
-                sev_cls,
-                html_escape(&v.id),
-                html_escape(&v.title),
-                sev_cls,
-                sev_cls.to_uppercase(),
-                v.cvss,
-                html_escape(&v.description),
-                html_escape(&v.remediation)
-            ));
-        }
-
-        cards.push_str(&format!(
-            "<section class=\"host-card\">\
-              <div class=\"host-head\">\
-                <div><h2 class=\"mono\">{}</h2><div class=\"sub\">{} • {} • {}</div></div>\
-                <div class=\"risk\" style=\"border-color:{};color:{}\">RISK {:.0}</div>\
-              </div>\
-              {}\
-              {}\
-            </section>",
-            html_escape(&h.ip),
-            html_escape(h.hostname.as_deref().unwrap_or("no-ptr")),
-            html_escape(&h.device_type),
+        rows.push_str(&format!(
+            "<tr><td><a href=\"#h-{ip}\">{ip}</a></td><td>{name}</td><td>{}</td><td class=\"num\">{}</td><td class=\"num\">{}</td><td><span class=\"sev {risk_cls}\"></span>{:.0}</td></tr>",
             html_escape(&h.os_guess),
-            risk_color,
-            risk_color,
+            h.ports.len(),
+            h.vulnerabilities.len(),
             h.risk_score,
-            if port_rows.is_empty() {
-                "<p class=\"muted\">No open ports recorded.</p>".to_string()
-            } else {
-                format!(
-                    "<table><thead><tr><th>Port</th><th>Proto</th><th>Service</th><th>Version</th><th>RTT</th></tr></thead><tbody>{}</tbody></table>",
-                    port_rows
-                )
-            },
-            if vuln_items.is_empty() {
-                String::new()
-            } else {
-                format!("<div class=\"vulns\">{}</div>", vuln_items)
-            }
         ));
+
+        sections.push_str(&format!(
+            "<section id=\"h-{ip}\"><div class=\"head\"><div><h2>{ip}</h2><p class=\"muted\">{}</p></div>\
+             <div class=\"risk\"><span class=\"sev {risk_cls}\"></span>{risk_text}, {:.0} of 100</div></div>",
+            [name.as_str(), &html_escape(&h.device_type), &html_escape(&h.os_guess)]
+                .iter()
+                .filter(|s| !s.is_empty())
+                .copied()
+                .collect::<Vec<_>>()
+                .join(", "),
+            h.risk_score,
+        ));
+
+        if !h.vulnerabilities.is_empty() {
+            sections.push_str("<h3>Findings</h3>");
+            for v in &h.vulnerabilities {
+                sections.push_str(&format!(
+                    "<div class=\"finding\"><p><span class=\"sev {}\"></span><b>{}</b></p><p class=\"muted\">{}, CVSS {:.1}, {}</p><p>{}</p><p><b>Fix:</b> {}</p></div>",
+                    v.severity.as_str(),
+                    html_escape(&v.title),
+                    severity_label(&v.severity),
+                    v.cvss,
+                    html_escape(&v.id),
+                    html_escape(&v.description),
+                    html_escape(&v.remediation),
+                ));
+            }
+        }
+
+        sections.push_str("<h3>Open ports</h3>");
+        if h.ports.is_empty() {
+            sections.push_str("<p class=\"muted\">No open ports were found.</p>");
+        } else {
+            sections.push_str("<table><thead><tr><th>Port</th><th>Service</th><th>Product</th><th>TLS</th><th class=\"num\">Response</th></tr></thead><tbody>");
+            for p in &h.ports {
+                sections.push_str(&format!(
+                    "<tr><td>{}/{}</td><td>{}</td><td>{}</td><td>{}</td><td class=\"num\">{:.1} ms</td></tr>",
+                    p.port,
+                    html_escape(&p.protocol),
+                    html_escape(&p.service),
+                    html_escape(format!("{} {}", p.product, p.version).trim()),
+                    p.tls
+                        .as_ref()
+                        .map(|t| format!("Grade {}", html_escape(&t.grade)))
+                        .unwrap_or_default(),
+                    p.response_time_ms,
+                ));
+            }
+            sections.push_str("</tbody></table>");
+        }
+        sections.push_str("</section>");
     }
 
     format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"/>\
-        <title>SURVEYOR // Intelligence Report</title>\
-        <style>\
-        body{{background:#05070c;color:#e6f4f1;font-family:'Segoe UI',system-ui,sans-serif;margin:0;padding:36px;}}\
-        .wrap{{max-width:1100px;margin:0 auto;}}\
-        header{{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1px solid rgba(0,245,180,.2);padding-bottom:20px;margin-bottom:28px;}}\
-        h1{{margin:0;letter-spacing:.18em;color:#00f5b4;font-size:26px;}}\
-        .kpis{{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:28px;}}\
-        .kpi{{background:rgba(12,18,30,.9);border:1px solid rgba(0,245,180,.18);border-radius:12px;padding:18px;}}\
-        .kpi .l{{font-size:11px;letter-spacing:.12em;color:#7da0ad;text-transform:uppercase;}}\
-        .kpi .v{{font-size:28px;font-weight:700;margin-top:6px;font-family:monospace;color:#00f5b4;}}\
-        .host-card{{background:rgba(10,16,28,.9);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:20px;margin-bottom:18px;}}\
-        .host-head{{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;}}\
-        .host-head h2{{margin:0;font-size:18px;color:#eaf9f6;}}\
-        .sub{{font-size:12px;color:#7da0ad;margin-top:3px;}}\
-        .risk{{border:1px solid;border-radius:999px;padding:4px 12px;font-family:monospace;font-size:12px;font-weight:700;}}\
-        table{{width:100%;border-collapse:collapse;font-size:13px;}}\
-        th{{text-align:left;color:#6c93a3;font-size:11px;text-transform:uppercase;padding:8px;border-bottom:1px solid rgba(255,255,255,.08);}}\
-        td{{padding:8px;border-bottom:1px solid rgba(255,255,255,.04);}}\
-        .mono{{font-family:ui-monospace,Consolas,monospace;}}\
-        .accent{{color:#00f5b4;}}\
-        .vulns{{margin-top:14px;display:grid;gap:8px;}}\
-        .vuln{{background:rgba(255,59,107,.06);border-left:3px solid #ff3b6b;padding:10px 14px;border-radius:6px;font-size:12px;}}\
-        .vuln.medium{{background:rgba(255,176,32,.07);border-color:#ffb020;}}\
-        .vuln.low{{background:rgba(0,212,255,.07);border-color:#00d4ff;}}\
-        .vuln-head{{display:flex;justify-content:space-between;gap:12px;font-weight:600;margin-bottom:4px;}}\
-        .vuln p{{margin:2px 0;color:#b9d2d9;}}\
-        .rem{{color:#7ef5d1!important;}}\
-        .pill{{font-size:10px;padding:2px 7px;border-radius:999px;font-family:monospace;background:rgba(255,255,255,.08);}}\
-        .pill.critical,.pill.high{{background:rgba(255,59,107,.2);color:#ff7b9a;}}\
-        .pill.medium{{background:rgba(255,176,32,.2);color:#ffc966;}}\
-        .pill.cyan{{background:rgba(0,212,255,.16);color:#6fe4ff;}}\
-        .muted{{color:#6b8794;font-size:13px;}}\
-        </style></head><body><div class=\"wrap\">\
-        <header><div><h1>SURVEYOR</h1><div class=\"sub\">Orbital Network Intelligence Report</div></div>\
-        <div class=\"sub mono\">{}</div></header>\
-        <div class=\"kpis\">\
-          <div class=\"kpi\"><div class=\"l\">Hosts</div><div class=\"v\">{}</div></div>\
-          <div class=\"kpi\"><div class=\"l\">Open Ports</div><div class=\"v\">{}</div></div>\
-          <div class=\"kpi\"><div class=\"l\">Findings</div><div class=\"v\">{}</div></div>\
-          <div class=\"kpi\"><div class=\"l\">High / Critical</div><div class=\"v\" style=\"color:#ff3b6b\">{}</div></div>\
-        </div>{}\
-        </div></body></html>",
-        Utc::now().to_rfc3339(),
-        hosts.len(),
-        total_ports,
-        total_vulns,
-        critical_count,
-        cards
+         <meta name=\"viewport\" content=\"width=device-width\"/>\
+         <meta name=\"generator\" content=\"SURVEYOR 2.0\"/>\
+         <title>Network scan report</title><style>{}</style></head><body><main>\
+         <h1>Network scan report</h1>\
+         <p class=\"lead\">{}, {}, {}</p>\
+         <p class=\"muted\">Created with Surveyor on {}.</p>\
+         <table class=\"overview\"><thead><tr><th>Address</th><th>Name</th><th>System</th><th class=\"num\">Ports</th><th class=\"num\">Findings</th><th>Risk</th></tr></thead><tbody>{}</tbody></table>\
+         {}</main></body></html>",
+        REPORT_CSS,
+        count(hosts.len(), "host"),
+        count(total_ports, "open port"),
+        if total_vulns == 0 {
+            "no known vulnerabilities.".to_string()
+        } else {
+            format!("{}, {} of them high or critical.", count(total_vulns, "finding"), urgent)
+        },
+        Utc::now().format("%-d %B %Y at %H:%M UTC"),
+        rows,
+        sections,
     )
 }
 
@@ -353,5 +369,17 @@ mod tests {
         let html = render_html(&[host]);
         assert!(html.contains("SURVEYOR"));
         assert!(html.contains("10.0.0.5"));
+        assert!(html.contains("1 host, 0 open ports, no known vulnerabilities."));
+    }
+
+    #[test]
+    fn html_report_lists_riskiest_host_first() {
+        let mut hosts = crate::demo::build_demo_showcase().hosts;
+        hosts[0].hostname = Some("<b>gw</b>".into());
+        let html = render_html(&hosts);
+        assert!(!html.contains("<b>gw</b>"));
+        let worst = hosts.iter().max_by(|a, b| a.risk_score.total_cmp(&b.risk_score)).unwrap();
+        let first = html.find("<tbody><tr><td><a href=\"#h-").unwrap();
+        assert!(html[first..].starts_with(&format!("<tbody><tr><td><a href=\"#h-{}\"", worst.ip)));
     }
 }

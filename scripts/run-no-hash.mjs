@@ -38,11 +38,20 @@ const isWin = process.platform === 'win32';
 const binPath = path.join(effectiveCwd, 'node_modules', '.bin', isWin ? `${bin}.cmd` : bin);
 const command = fs.existsSync(binPath) ? `"${binPath}"` : bin;
 
+// Node resolves the junction back to the real path (with the '#') when it loads
+// Vite, which then 404s its own /@vite/client. Keep the junction path instead.
+const env = { ...process.env };
+if (effectiveCwd !== originalCwd) {
+  env.NODE_OPTIONS = [env.NODE_OPTIONS, '--preserve-symlinks', '--preserve-symlinks-main']
+    .filter(Boolean)
+    .join(' ');
+}
+
 const child = spawn(command, binArgs, {
   cwd: effectiveCwd,
   stdio: 'inherit',
   shell: isWin,
-  env: process.env,
+  env,
 });
 
 child.on('exit', (code, signal) => {

@@ -1,4 +1,6 @@
-export type ViewMode = 'topology' | 'telemetry' | 'route' | 'matrix';
+export type View = 'network' | 'findings' | 'changes' | 'performance' | 'route';
+
+export type ThemePreference = 'system' | 'light' | 'dark';
 
 export type PortPresetKind = 'quick' | 'top100' | 'top1000' | 'custom';
 
@@ -250,34 +252,11 @@ export interface DemoShowcasePayload {
   diff: ScanDiffResult;
 }
 
+export type LogLevel = 'info' | 'success' | 'warning' | 'error';
+
 export interface LogEntry {
   id: number;
   time: string;
-  level: 'info' | 'mint' | 'amber' | 'crimson' | 'cyan';
+  level: LogLevel;
   text: string;
-}
-
-export interface ProjectedLabel {
-  id: string;
-  kind: 'host' | 'hop' | 'matrix' | 'core' | 'ribbon';
-  text: string;
-  subtext?: string;
-  color: string;
-  x: number;
-  y: number;
-  visible: boolean;
-  selected?: boolean;
-  riskScore?: number;
-  portsCount?: number;
-}
-
-export interface HoverPayload {
-  id: string;
-  kind: 'host' | 'port' | 'hop' | 'matrix';
-  title: string;
-  subtitle: string;
-  meta: string;
-  color: string;
-  x: number;
-  y: number;
 }

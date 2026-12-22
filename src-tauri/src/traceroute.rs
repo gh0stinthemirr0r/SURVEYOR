@@ -2,6 +2,7 @@ use crate::models::{HopInfo, RouteInfo};
 use crate::network::{configure_silent_command, is_safe_destination, resolve_single_target};
 use chrono::Utc;
 use regex::Regex;
+use std::net::Ipv4Addr;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -152,26 +153,24 @@ pub fn parse_tracert_line(line: &str) -> Option<HopInfo> {
 }
 
 fn classify_ip_hint(ip: &str) -> String {
-    if ip.starts_with("10.")
-        || ip.starts_with("192.168.")
-        || ip.starts_with("172.16.")
-        || ip.starts_with("172.17.")
-        || ip.starts_with("172.18.")
-        || ip.starts_with("172.19.")
-        || ip.starts_with("172.2")
-        || ip.starts_with("172.30.")
-        || ip.starts_with("172.31.")
-    {
-        "LAN / Private".into()
-    } else if ip.starts_with("100.64.") {
-        "CGNAT".into()
-    } else if ip.starts_with("1.1.1.") {
-        "Cloudflare".into()
-    } else if ip.starts_with("8.8.") {
-        "Google".into()
+    let Ok(addr) = ip.parse::<Ipv4Addr>() else {
+        return "Internet".into();
+    };
+    let o = addr.octets();
+    if addr.is_loopback() {
+        "This computer"
+    } else if addr.is_private() || addr.is_link_local() {
+        "Private network"
+    } else if o[0] == 100 && (64..128).contains(&o[1]) {
+        "Carrier NAT"
+    } else if o[..3] == [1, 1, 1] {
+        "Cloudflare"
+    } else if o[..2] == [8, 8] {
+        "Google"
     } else {
-        "Public Transit".into()
+        "Internet"
     }
+    .into()
 }
 
 #[cfg(test)]
@@ -194,5 +193,13 @@ mod tests {
         let h3 = parse_tracert_line("  6    14 ms     *       16 ms  1.1.1.1").unwrap();
         assert_eq!(h3.ip.as_deref(), Some("1.1.1.1"));
         assert_eq!(h3.avg_rtt_ms, Some(15.0));
+    }
+
+    #[test]
+    fn names_the_network_a_hop_is_on() {
+        assert_eq!(classify_ip_hint("127.0.0.1"), "This computer");
+        assert_eq!(classify_ip_hint("172.31.4.1"), "Private network");
+        assert_eq!(classify_ip_hint("172.200.4.1"), "Internet");
+        assert_eq!(classify_ip_hint("100.101.0.1"), "Carrier NAT");
     }
 }

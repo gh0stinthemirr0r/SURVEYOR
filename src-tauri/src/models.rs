@@ -44,7 +44,7 @@ fn default_timeout_ms() -> u64 {
     650
 }
 fn default_concurrency() -> usize {
-    128
+    512
 }
 fn default_true() -> bool {
     true

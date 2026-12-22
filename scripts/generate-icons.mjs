@@ -79,97 +79,43 @@ function sdRoundedBox(px, py, bx, by, r) {
   return outside + inside - r;
 }
 
+/** Distance from a point to the segment a-b. */
+function sdSegment(px, py, [ax, ay], [bx, by]) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const t = clamp01(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy));
+  return Math.hypot(px - ax - dx * t, py - ay - dy * t);
+}
+
+/**
+ * The map symbol for a triangulation station, a triangle around a dot: the fixed point a survey is
+ * measured from. Same mark as in the app header.
+ */
 function renderIcon(size) {
   const rgba = Buffer.alloc(size * size * 4);
-  const aa = 1.6 / size;
+  const aa = 1.1 / size;
+  const small = size <= 32;
+  const half = small ? 0.96 : 0.9;
+  const stroke = small ? 0.105 : 0.075;
+  const dot = small ? 0.13 : 0.115;
+  const top = [0, -0.52];
+  const left = [-0.6, 0.48];
+  const right = [0.6, 0.48];
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const idx = (y * size + x) * 4;
       const u = ((x + 0.5) / size) * 2 - 1;
       const v = ((y + 0.5) / size) * 2 - 1;
-      const r = Math.hypot(u, v);
-      const angle = Math.atan2(v, u); // -pi..pi
-
       const px = [0, 0, 0, 0];
-      const boxDist = sdRoundedBox(u, v, 0.9, 0.9, 0.38);
-      const mask = 1 - smoothstep(-aa, aa, boxDist);
 
-      if (mask > 0.001) {
-        // Obsidian radial gradient background
-        const bgGlow = Math.exp(-r * r * 2.2);
-        const br = Math.round(5 + bgGlow * 8);
-        const bg = Math.round(9 + bgGlow * 28);
-        const bb = Math.round(16 + bgGlow * 34);
-        blend(px, br, bg, bb, mask);
-
-        // Subtle border ring
-        const border = 1 - smoothstep(0.0, aa * 1.4, Math.abs(boxDist + 0.025) - 0.018);
-        blend(px, 0, 245, 180, border * 0.42 * mask);
-
-        // Radar sweep wedge pointing upper-right (-1.1 to -0.1 rad)
-        const sweepStart = -1.25;
-        const sweepDiff = ((angle - sweepStart + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-        if (r < 0.72) {
-          const wedge = Math.exp(-Math.pow(Math.max(0, -sweepDiff), 1.4) * 3.2);
-          if (angle > sweepStart - 0.95 && angle < sweepStart + 0.06) {
-            const fade = smoothstep(0.72, 0.1, r);
-            blend(px, 0, 245, 180, (1 - smoothstep(sweepStart - 0.95, sweepStart, angle)) * 0.0 + (angle <= sweepStart ? smoothstep(sweepStart - 0.95, sweepStart, angle) * 0.28 : 0) * fade * mask);
-          }
-          // Bright leading sweep line
-          const perp = Math.abs(Math.sin(angle - sweepStart) * r);
-          const along = Math.cos(angle - sweepStart) * r;
-          if (along > 0 && along < 0.72) {
-            const lineA = (1 - smoothstep(0.0, 0.028 + aa, perp)) * 0.9;
-            blend(px, 0, 245, 180, lineA * mask);
-          }
-          void wedge;
-        }
-
-        // Concentric orbital rings
-        const ringRadii = [0.68, 0.46, 0.24];
-        const ringAlphas = [0.78, 0.52, 0.42];
-        for (let i = 0; i < ringRadii.length; i++) {
-          const d = Math.abs(r - ringRadii[i]);
-          const w = i === 0 ? 0.022 : 0.015;
-          const a = (1 - smoothstep(0, aa * 1.4, d - w)) * ringAlphas[i];
-          const col = i === 1 ? [0, 212, 255] : [0, 245, 180];
-          blend(px, col[0], col[1], col[2], a * mask);
-        }
-
-        // Crosshair axes
-        const axD = Math.min(Math.abs(u), Math.abs(v));
-        if (r > 0.12 && r < 0.78) {
-          const cross = (1 - smoothstep(0, aa * 1.3, axD - 0.008)) * 0.35;
-          blend(px, 0, 212, 255, cross * mask);
-        }
-
-        // Central glowing diamond core
-        const diamond = Math.abs(u) + Math.abs(v);
-        const coreGlow = Math.exp(-diamond * diamond * 52) * 0.85;
-        blend(px, 0, 245, 180, coreGlow * mask);
-        const core = 1 - smoothstep(0.11 - aa, 0.11 + aa, diamond);
-        blend(px, 215, 255, 244, core * mask);
-
-        // Orbiting satellite nodes
-        const nodes = [
-          { x: 0.46 * Math.cos(-0.6), y: 0.46 * Math.sin(-0.6), r: 0.075, c: [0, 245, 180] },
-          { x: 0.68 * Math.cos(2.3), y: 0.68 * Math.sin(2.3), r: 0.068, c: [0, 212, 255] },
-          { x: 0.46 * Math.cos(0.95), y: 0.46 * Math.sin(0.95), r: 0.058, c: [157, 108, 255] },
-        ];
-        for (const n of nodes) {
-          const nd = Math.hypot(u - n.x, v - n.y);
-          const ng = Math.exp(-nd * nd * 120) * 0.65;
-          blend(px, n.c[0], n.c[1], n.c[2], ng * mask);
-          const na = 1 - smoothstep(n.r - aa, n.r + aa, nd);
-          blend(px, 235, 255, 250, na * mask);
-        }
+      const tile = 1 - smoothstep(-aa, aa, sdRoundedBox(u, v, half, half, 0.3));
+      if (tile > 0) {
+        blend(px, 15, 108, 160, tile);
+        const edge = Math.min(sdSegment(u, v, top, left), sdSegment(u, v, left, right), sdSegment(u, v, right, top));
+        blend(px, 255, 255, 255, 1 - smoothstep(stroke - aa, stroke + aa, edge));
+        blend(px, 255, 255, 255, 1 - smoothstep(dot - aa, dot + aa, Math.hypot(u, v - 0.15)));
       }
-
-      rgba[idx] = px[0];
-      rgba[idx + 1] = px[1];
-      rgba[idx + 2] = px[2];
-      rgba[idx + 3] = px[3];
+      rgba.set(px, (y * size + x) * 4);
     }
   }
   return encodePng(size, rgba);

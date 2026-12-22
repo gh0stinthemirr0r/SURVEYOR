@@ -1,31 +1,31 @@
 <div align="center">
 
-<img src="src-tauri/icons/icon.png" alt="SURVEYOR Logo" width="92" />
+<img src="src-tauri/icons/icon.png" alt="Surveyor logo" width="92" />
 
 # SURVEYOR
 
-**Orbital Network Intelligence, Service/TLS Inspection & Live 3D Telemetry Studio for Windows**
+**A network scanner for Windows that maps your devices, finds known vulnerabilities, and shows what changed**
 
-*Rebuilt from the ground up in Rust, Tauri 2.0, Svelte 5, TypeScript, and Three.js.*
+*Built with Rust, Tauri 2, Svelte 5, TypeScript and Three.js.*
 
 <p>
   <a href="https://github.com/gh0stinthemirr0r/SURVEYOR/releases/latest">
-    <img src="https://img.shields.io/badge/release-v2.0.0-00f5b4?style=flat-square&labelColor=080e18" alt="Release v2.0.0" />
+    <img src="https://img.shields.io/github/v/release/gh0stinthemirr0r/SURVEYOR?style=flat-square&color=0f6ca0&labelColor=23282c" alt="Latest release" />
   </a>
-  <img src="https://img.shields.io/badge/Rust-1.80%2B-f74c00?style=flat-square&logo=rust&logoColor=white&labelColor=080e18" alt="Rust" />
-  <img src="https://img.shields.io/badge/Tauri-2.0-24c8db?style=flat-square&logo=tauri&logoColor=white&labelColor=080e18" alt="Tauri 2.0" />
-  <img src="https://img.shields.io/badge/Svelte-5-ff3e00?style=flat-square&logo=svelte&logoColor=white&labelColor=080e18" alt="Svelte 5" />
-  <img src="https://img.shields.io/badge/TypeScript-5.x-3178c6?style=flat-square&logo=typescript&logoColor=white&labelColor=080e18" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/Three.js-WebGL-00d4ff?style=flat-square&logo=threedotjs&logoColor=white&labelColor=080e18" alt="Three.js" />
-  <img src="https://img.shields.io/badge/platform-Windows%20x64-0078d4?style=flat-square&logo=windows&logoColor=white&labelColor=080e18" alt="Windows x64" />
+  <img src="https://img.shields.io/badge/Rust-stable-f74c00?style=flat-square&logo=rust&logoColor=white&labelColor=23282c" alt="Rust" />
+  <img src="https://img.shields.io/badge/Tauri-2.0-24c8db?style=flat-square&logo=tauri&logoColor=white&labelColor=23282c" alt="Tauri 2.0" />
+  <img src="https://img.shields.io/badge/Svelte-5-ff3e00?style=flat-square&logo=svelte&logoColor=white&labelColor=23282c" alt="Svelte 5" />
+  <img src="https://img.shields.io/badge/TypeScript-5.x-3178c6?style=flat-square&logo=typescript&logoColor=white&labelColor=23282c" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Three.js-WebGL-0f6ca0?style=flat-square&logo=threedotjs&logoColor=white&labelColor=23282c" alt="Three.js" />
+  <img src="https://img.shields.io/badge/platform-Windows%20x64-0078d4?style=flat-square&logo=windows&logoColor=white&labelColor=23282c" alt="Windows x64" />
   <a href="LICENSE">
-    <img src="https://img.shields.io/badge/license-MIT-9d6cff?style=flat-square&labelColor=080e18" alt="MIT License" />
+    <img src="https://img.shields.io/badge/license-MIT-55636b?style=flat-square&labelColor=23282c" alt="MIT License" />
   </a>
 </p>
 
 <br />
 
-<img src="screenshots/01-topology-galaxy.png" alt="SURVEYOR 3D Topology Galaxy" width="100%" />
+<img src="screenshots/01-network.png" alt="The Network view: a 3D map of 14 hosts above a sortable table" width="100%" />
 
 </div>
 
@@ -33,55 +33,143 @@
 
 ## Overview
 
-**SURVEYOR v2** transforms network discovery, port/service auditing, TLS certificate inspection, CVE matching, route tracing, and live connection benchmarking into a **60 fps interactive 3D Obsidian Cartography experience**.
+Surveyor scans the addresses you give it, identifies the services and certificates it finds, matches them against known vulnerabilities, and keeps a snapshot of each scan so you can see what changed later.
 
-Instead of scrolling through flat text tables, every discovered host, open port, TLS certificate, vulnerability, traceroute hop, and scan diff is rendered directly inside a selective-bloom **Three.js** WebGL universe floating beneath a collapsible glassmorphic **Svelte 5** command HUD — powered by a fully asynchronous, native **Rust + Tauri 2.0** engine.
+Results appear in two forms at once: a 3D map for the overall picture, and a table for the detail. Selecting a host in one selects it in the other. The interface follows the Windows light or dark theme.
 
----
+- **Fast.** Checks 48 addresses at a time. A `/24` with the default ports took about 20 seconds on the network it was tested on.
+- **No phantom hosts.** Routers that answer ARP for unused addresses, common on Aruba and other managed networks, do not fill the list with devices that are not there.
+- **Private.** Results stay on your computer. There is no account, no cloud service and no usage tracking.
 
-## Visual Tour
-
-### 1. Topology Galaxy — Real-Time 3D Network Constellation
-A multi-ring gyroscope **Surveyor Core** anchors a custom GLSL polar radar floor (complete with concentric range rings, azimuth radials, rotating sweep beam, and expanding scan shockwave rings). Discovered hosts orbit in device-typed silhouettes (octahedron routers, dodecahedron servers, cylinder databases, icosahedron workstations), surrounded by spinning port satellites and connected by curved Bezier telemetry arcs with animated packet pulses.
-
-![Topology Galaxy](screenshots/01-topology-galaxy.png)
-
-### 2. Host Inspector & CVE Deep Dive
-Click any node in 3D space (or in the left fleet roster) to fly the camera in with a rotating target-lock reticle and open the slide-in **Host Inspector**: circular SVG risk gauge (`0–100`), OS/TTL fingerprinting, ARP MAC vendor resolution, expandable service banners & HTTP headers, X.509 TLS grading (`A+`–`F`), and matched CVEs with CVSS scores, exploitability flags, and remediation guidance.
-
-![Host Inspector](screenshots/02-host-inspector.png)
-
-### 3. Live Telemetry Terrain — Real 500 ms Streaming Metrics
-Five parallel scrolling 3D **Spectral Waveform Curtains** — **Latency**, **Response Time**, **Throughput**, **Jitter**, and **Packet Loss** — update live from real async TCP/HTTP probes, paired with a ballistic packet tunnel above the ribbons, inline SVG sparklines, and full `min / avg / p95 / max` summaries.
-
-![Live Telemetry](screenshots/03-live-telemetry.png)
-
-### 4. Route Constellation — 3D Hop-by-Hop Path Analysis
-Validates destinations safely and streams live Windows `tracert` hops into parabolic fiber-optic arcs spanning from origin to destination citadel. Pylon height and glow scale proportionally with average RTT; timed-out hops (`* * *`) appear as wireframe amber ghosts, packet loss shifts beacons crimson, and animated tracer pulses race end-to-end.
-
-![Route Constellation](screenshots/04-route-constellation.png)
-
-### 5. Threat & Diff Matrix — Cyber-City Risk & Snapshot Deltas
-Switch effortlessly between **Threat City** (host risk, open ports, CVE count, and latency monoliths with pulsing crimson alert rings on high-risk nodes) and **Scan Diff** (persistent snapshot comparisons highlighting newly discovered hosts/ports in emerald, removed entries as wireframe cyan ghosts, and new vulnerabilities in crimson).
-
-![Threat and Diff Matrix](screenshots/05-threat-diff-matrix.png)
+**Contents:** [Screenshots](#screenshots) · [Install](#install) · [Quick start](#quick-start) · [Features](#features) · [How it works](#how-it-works) · [Keyboard shortcuts](#keyboard-shortcuts) · [Limits](#limits) · [Architecture](#architecture) · [Build from source](#build-from-source)
 
 ---
 
-## Core Capabilities
+## Screenshots
 
-| Subsystem | Description |
+All of these are the Windows app showing its built-in sample network. The performance test is a real measurement of `1.1.1.1`.
+
+### Network
+Every host stands on the map as a router, server, database or workstation, grouped by type and wired back to this computer. The plate under each host is coloured only when its risk is elevated or high. The small squares in front are its open ports. Switch to **Plan** for a view from straight above.
+
+![Network view from above](screenshots/07-plan-view.png)
+
+### Host details
+Select a host to see its risk score, operating system, hardware vendor, findings with fixes, and open ports. Each port expands to show its banner, HTTP headers and TLS certificate. From here you can test the connection or trace the route.
+
+![Host details](screenshots/02-host-details.png)
+
+### Findings
+The same map, with one block per finding stacked on each host and coloured by severity. The table lists every finding, worst first, with filters for severity and known exploits.
+
+![Findings view](screenshots/03-findings.png)
+
+### Changes
+Compare any two snapshots. Added, changed and removed hosts are marked on the map, and the table lists ports opened and closed, new and resolved findings, and the change in risk.
+
+![Changes view](screenshots/04-changes.png)
+
+### Performance
+Probes a host twice a second and charts latency, response time, jitter, loss and estimated throughput on one shared time axis. Failed probes show as gaps, not zeros.
+
+![Performance view](screenshots/05-performance.png)
+
+### Route
+Traces the path to a destination and draws each hop as a column whose height is its round-trip time. The table shows every individual probe, so an unstable hop stands out from a slow one.
+
+![Route view](screenshots/06-route.png)
+
+### Dark theme
+![Network view in the dark theme](screenshots/08-dark-theme.png)
+
+### Exported report
+The HTML report is a single file that prints cleanly, with the riskiest hosts first.
+
+![HTML report](screenshots/09-html-report.png)
+
+---
+
+## Install
+
+Download from the [**latest release**](https://github.com/gh0stinthemirr0r/SURVEYOR/releases/latest):
+
+| File | Use it when |
 | :--- | :--- |
-| **Async Network Scanner** | Parses single IPs, hostnames, IPv4 ranges (`192.168.1.1-50`), CIDR blocks (`/24`, capped safely at 512 hosts), and comma/space lists. Semaphore-bounded Tokio TCP connect scanning (`Quick 27`, `Top 100`, `1–1024`, or custom ranges) plus optional UDP probes (`53`, `123`, `161`). |
-| **Discovery & Fingerprinting** | Auto-detects local IPv4, LAN CIDR, and gateway guess; runs silent (`CREATE_NO_WINDOW`) ICMP RTT/TTL checks with OS inference; resolves ARP MAC addresses via a curated OUI vendor table (Cisco, Ubiquiti, Apple, Intel, Dell, VMware, Hyper-V, Raspberry Pi, Synology, and more). |
-| **Service Probing & TLS Grading** | Banner-first & active protocol probes (`HTTP/HTTPS`, `SSH`, `FTP`, `SMTP`, `Redis`, `PostgreSQL`, `MySQL`, `VNC`). Real `rustls` (`ring`) + `x509-parser` TLS inspection extracts protocol version, cipher suite, subject/issuer CN, validity dates, self-signed status, days until expiry, and computes a deterministic `A+`–`F` grade. |
-| **Vulnerability Posture Engine** | Embedded CVE & security-policy matcher covering legacy OpenSSH (`CVE-2024-6387`, `CVE-2023-38408`, `CVE-2018-15473`), Apache (`CVE-2021-41773`, `CVE-2020-11984`), nginx (`CVE-2021-23017`), vsftpd (`CVE-2011-2523`), Exim (`CVE-2019-15846`), exposed Redis/MongoDB/Elasticsearch/SMB/RDP/Telnet/FTP/VNC, and weak/expired/self-signed TLS certificates. |
-| **Live Traffic Telemetry** | Real 500 ms TCP/HTTP probing measuring handshake latency, full response time/TTFB, RFC 3550 smoothed jitter, sliding-window packet loss, and effective throughput with duration presets (`15s`–`5m` or continuous). |
-| **Route Tracing** | Injection-safe hostname/IP validation with live line-by-line `tracert` streaming, hop classification, and interactive 3D hop selection. |
-| **Snapshots & Scan Diffing** | Persists up to 50 timestamped scan snapshots locally (`scan_history.json`) and computes host, port, service, OS, CVE, and risk-score deltas between any two baselines. |
-| **Prometheus Exporter** | Built-in pure-Tokio `/metrics` and `/health` HTTP server (toggleable from Settings, default `127.0.0.1:2112`) exposing live gauges and counters in Prometheus exposition format. |
-| **Multi-Format Reporting** | Native save-dialog exports in **HTML** (self-contained Obsidian Cartography audit report), **JSON**, **CSV**, and **Markdown**. |
-| **Showcase Fleet Loader** | One-click 14-node enterprise infrastructure fleet with precomputed route hops and historical diff baseline so every 3D mode can be explored immediately offline. |
+| `SURVEYOR_2.1.0_x64-setup.exe` | You want Surveyor installed with a Start menu entry. Recommended. |
+| `surveyor.exe` | You want one portable file that runs without installing. |
+| `SHA256SUMS.txt` | You want to check that a download is intact. |
+
+**Requires** 64-bit Windows 10 or 11 with the Microsoft Edge WebView2 Runtime, which Windows 11 and up-to-date Windows 10 already include.
+
+The files are not code-signed, so Windows SmartScreen may warn you the first time. To check a download first, compare its hash with the one in `SHA256SUMS.txt`:
+
+```powershell
+Get-FileHash .\SURVEYOR_2.1.0_x64-setup.exe -Algorithm SHA256
+```
+
+---
+
+## Quick start
+
+1. Open Surveyor. The target is already filled in with your own network. To look around first, choose **Open sample network**.
+2. Change the target if you need to, choose which ports to check, and press **Scan**. Hosts appear as they answer.
+3. Select a host on the map or in the table to see its ports, certificates and findings.
+4. Scan again later, then open **Changes** to compare the two.
+5. Use **Export** to save an HTML, Markdown, CSV or JSON report.
+
+**Targets** can be one or several of these, separated by commas or spaces, up to 512 addresses per scan:
+
+| Type | Example |
+| :--- | :--- |
+| Address or hostname | `192.168.1.10`, `nas.local` |
+| Range | `192.168.1.1-50` or `192.168.1.1-192.168.1.50` |
+| CIDR block | `192.168.1.0/24` |
+
+**Scan options**
+
+| Option | Default | What it does |
+| :--- | :--- | :--- |
+| Ports | Common services (27) | Or the top 100, 1 to 1024, or a custom range of up to 4,096 ports |
+| Identify services from their responses | On | Reads banners and HTTP headers to find the product and version |
+| Inspect TLS certificates | On | Checks protocol, cipher, issuer, expiry and self-signing, and grades the result |
+| Match known vulnerabilities | On | Adds findings and a risk score |
+| Estimate operating system | On | Uses TTL, open ports and banners |
+| Probe UDP ports 53, 123 and 161 | Off | Checks DNS, NTP and SNMP |
+| List addresses that do not respond | Off | Keeps silent addresses in the results |
+| Timeout per port | 650 ms | Raise it for slow or distant networks |
+| Connections open at once | 512 | One cap for the whole scan. Lower it if your network equipment objects to the traffic |
+
+---
+
+## Features
+
+| Area | Details |
+| :--- | :--- |
+| **Discovery** | Ping, TCP connect and ARP. Reads TTL and MAC address, and names the hardware vendor from a built-in table (Cisco, Ubiquiti, HPE Aruba, Apple, Intel, Dell, VMware, Hyper-V, Raspberry Pi, Synology and more). |
+| **Service identification** | HTTP, HTTPS, SSH, FTP, SMTP, Redis, PostgreSQL, MySQL and VNC. |
+| **TLS inspection** | Protocol version, cipher suite, subject, issuer, validity dates, days until expiry, self-signed status and an `A+` to `F` grade. |
+| **Findings** | Known flaws in OpenSSH (`CVE-2024-6387`, `CVE-2023-38408`, `CVE-2018-15473`), Apache (`CVE-2021-41773`, `CVE-2020-11984`), nginx (`CVE-2021-23017`), vsftpd (`CVE-2011-2523`) and Exim (`CVE-2019-15846`). Exposed Redis, MongoDB, Elasticsearch, SMB, RDP, Telnet, FTP and VNC. Expired, expiring, self-signed and legacy TLS. |
+| **Connection tests** | TCP and HTTP probes twice a second, for 15 seconds to 5 minutes or until stopped. Smoothed jitter (RFC 3550), loss over the last 20 probes, and minimum, average, 95th percentile and maximum. |
+| **Route tracing** | Live results from Windows `tracert`, with every probe shown. |
+| **Snapshots** | The last 50 scans are kept on your computer and any two can be compared. |
+| **Reports** | HTML, Markdown, CSV and JSON. |
+| **Prometheus exporter** | Turn it on in **Settings**. Serves `/metrics` and `/health` on `127.0.0.1:2112`, to this computer only. |
+
+---
+
+## How it works
+
+**What counts as a host.** An address is listed when at least one of these is true:
+
+- it sends a real ping reply. "Destination host unreachable" does not count, although Windows reports it as a success.
+- it accepts a connection on one of the scanned ports.
+- it has a MAC address that belongs to it alone.
+
+The last rule matters on networks with proxy ARP, where the gateway answers ARP for every address in the subnet. Scanners that trust ARP alone report a full subnet of devices. Surveyor ignores a MAC address shared by several addresses, and shows a note above the map when it sees this happening.
+
+**Risk score.** Each host gets 0 to 100, based on its most severe finding, then its other findings and how many ports are open. 30 and above is elevated, 65 and above is high.
+
+**Where data is kept.** Snapshots are in `%APPDATA%\com.surveyor.orbital\scan_history.json`. Delete them in the app under **Changes**, **Manage snapshots**.
 
 ---
 
@@ -89,19 +177,18 @@ Switch effortlessly between **Threat City** (host risk, open ports, CVE count, a
 
 ```mermaid
 flowchart LR
-  subgraph UI["Svelte 5 + TypeScript HUD"]
-    CMD["TopCommandBar & LeftTelemetryRail"]
-    INSP["HostInspector & Mode Panels"]
-    MODES["ModeDock & SettingsExportModal"]
+  subgraph UI["Svelte 5 + TypeScript"]
+    BARS["Header, toolbars, status bar"]
+    TABLES["Tables, charts, host details"]
+    STATE["store + actions"]
+    BARS & TABLES --> STATE
   end
 
-  subgraph THREE["Three.js WebGL Engine"]
-    CORE["SurveyorScene (ACES + UnrealBloom + GLSL Radar)"]
-    L1["TopologyLayer"]
-    L2["TelemetryLayer"]
-    L3["RouteLayer"]
-    L4["MatrixLayer"]
-    CORE --> L1 & L2 & L3 & L4
+  subgraph THREE["Three.js scene"]
+    VIEW["Viewport (camera, picking, labels)"]
+    MAP["MapModel"]
+    PATH["RouteModel"]
+    VIEW --> MAP & PATH
   end
 
   subgraph RUST["Rust / Tauri 2.0 Backend"]
@@ -115,7 +202,7 @@ flowchart LR
   end
 
   UI <-->|"Tauri IPC + Live Events"| RUST
-  UI -->|"Reactive State ($state)"| THREE
+  UI -->|"Hosts, snapshots, hops"| THREE
 ```
 
 ### Project Layout
@@ -123,17 +210,18 @@ flowchart LR
 ```text
 SURVEYOR/
 ├── src/
-│   ├── App.svelte                       # Main viewport, shortcuts, event wiring
-│   ├── app.css                          # Obsidian Cartography design tokens & glass styles
+│   ├── App.svelte                       # Layout, shortcuts, which view is showing
+│   ├── app.css                          # Light and dark colours, buttons, fields, tables
 │   └── lib/
-│       ├── api.ts                       # Typed Tauri IPC + browser preview fallback
-│       ├── previewDemo.ts               # Browser preview dataset for showcase mode
-│       ├── types.ts                     # 1:1 TypeScript mirrors of Rust DTOs
-│       ├── stores/surveyor.svelte.ts    # Svelte 5 runes central store
-│       ├── three/
-│       │   ├── SurveyorScene.ts         # Renderer, bloom, GLSL radar shader, starfield, raycaster
-│       │   └── modes/                   # Topology, Telemetry, Route & Matrix 3D layers
-│       └── components/                  # Glassmorphic HUD panels, modals & projected labels
+│       ├── api.ts                       # Typed Tauri IPC
+│       ├── previewApi.ts                # Stand-in backend for running in a browser
+│       ├── previewDemo.ts               # Sample network for the browser preview
+│       ├── types.ts                     # TypeScript mirrors of the Rust DTOs
+│       ├── actions.ts                   # Everything the interface can do: scan, test, trace, export
+│       ├── format.ts, theme.ts          # Shared wording and formatting, theme handling
+│       ├── stores/surveyor.svelte.ts    # Application state (Svelte 5 runes)
+│       ├── scene/                       # 3D map: viewport, map and route models, labels
+│       └── components/                  # Header, toolbars, tables, charts, dialogs
 ├── src-tauri/
 │   ├── Cargo.toml
 │   ├── tauri.conf.json
@@ -141,19 +229,19 @@ SURVEYOR/
 │       ├── lib.rs                       # Tauri command handlers & shared AppState
 │       ├── models.rs                    # Serialized DTOs (camelCase)
 │       ├── network.rs                   # Target parser, LAN detection, ARP/OUI vendor table
-│       ├── scanner.rs                   # Semaphore async TCP/UDP scanner & ping/OS heuristics
+│       ├── scanner.rs                   # Concurrent TCP/UDP scanner, ping and proxy-ARP checks
 │       ├── service_detect.rs            # Protocol probes + rustls X.509 TLS inspection
 │       ├── vuln_db.rs                   # Embedded CVE & exposure matcher + risk scorer
-│       ├── traffic.rs                   # Real-time 500 ms telemetry tester & stats
+│       ├── traffic.rs                   # 500 ms connection tester & stats
 │       ├── traceroute.rs                # Safe streaming tracert parser
 │       ├── history_diff.rs              # Persistent snapshots & diff engine
 │       ├── reports.rs                   # HTML / JSON / CSV / Markdown report generator
 │       ├── metrics_server.rs            # Pure-Tokio Prometheus /metrics HTTP server
-│       └── demo.rs                      # 14-node Showcase Fleet generator
+│       └── demo.rs                      # 14-host sample network
 ├── scripts/
-│   ├── generate-icons.mjs               # Procedural PNG/ICO brand icon generator
+│   ├── generate-icons.mjs               # Draws the app icon as PNG and ICO
 │   └── run-no-hash.mjs                  # Junction helper for paths containing '#'
-└── screenshots/                         # Real 1440×900 WebGL captures
+└── screenshots/                         # 1440×900 captures of the app
 ```
 
 ---
@@ -162,36 +250,32 @@ SURVEYOR/
 
 | Key | Action |
 | :---: | :--- |
-| `1` | Switch to **Topology Galaxy** |
-| `2` | Switch to **Live Telemetry Terrain** |
-| `3` | Switch to **Route Constellation** |
-| `4` | Switch to **Threat & Diff Matrix** |
-| `R` | Reset 3D camera framing for current mode |
-| `H` | Toggle **Zen 3D View** (hide / show HUD) |
-| `Esc` | Close open modal or deselect active host |
+| `1` to `5` | Switch to Network, Findings, Changes, Performance or Route |
+| `R` | Fit the map to the window |
+| `P` | Switch between 3D and plan |
+| `L` | Show or hide labels |
+| `H` | Expand the map over the table |
+| `Esc` | Close the open dialog or the details panel |
+
+In tables, use the arrow keys to move between rows and `Enter` to select one.
 
 ---
 
-## Download & Installation
+## Limits
 
-Grab the latest compiled Windows x64 binaries from the [**Releases page**](https://github.com/gh0stinthemirr0r/SURVEYOR/releases/latest):
-
-- **`SURVEYOR_2.0.0_x64-setup.exe`** — Recommended Windows NSIS installer (`3.26 MiB`)
-- **`surveyor.exe`** — Portable standalone executable (`12.58 MiB`)
-- **`SHA256SUMS.txt`** — SHA-256 verification checksums
-
-**Requirements**: Windows 10/11 (x64) with Microsoft Edge WebView2 Runtime (preinstalled on Windows 11 and modern Windows 10).
-
-> **Note**: On launch, SURVEYOR loads the 14-node **Orbital Showcase Fleet** so you can immediately explore all four 3D modes. Enter any IP, hostname, range, or CIDR block (or click your auto-detected LAN chip) and press **Survey** to run a live scan.
+- Findings come from version banners and exposed ports, matched against the short built-in list above. This is a quick check, not a replacement for a full vulnerability scanner. Distributions often fix a flaw without changing the version number, so confirm a finding before acting on it.
+- A device that ignores pings, has none of the scanned ports open and sits behind proxy ARP cannot be seen.
+- Scanning 1,024 ports across a whole `/24` takes far longer than the default 27.
+- Operating system and device type are estimates.
 
 ---
 
-## Building from Source
+## Build from source
 
 ### Prerequisites
 - **Rust** (`stable`, `x86_64-pc-windows-msvc`)
 - **Visual Studio 2022 Build Tools** with the **Desktop development with C++** workload (and Windows SDK)
-- **Node.js** 20+ and **pnpm** 9+
+- **Node.js** 20 or newer and **pnpm** 9 or newer
 - **Microsoft Edge WebView2 Runtime**
 
 ### Steps
@@ -204,20 +288,22 @@ cd SURVEYOR
 # 2. Install frontend dependencies
 pnpm install
 
-# 3. Verify TypeScript, Svelte & Rust tests
+# 3. Check types and run the Rust tests
 pnpm run check
 cargo test --manifest-path src-tauri/Cargo.toml
 
 # 4. Run in development mode
 pnpm tauri dev
 
-# 5. Build optimized release executable & Windows NSIS installer
+# 5. Build the release app and installer
 pnpm tauri build
 ```
 
 Release outputs are written to:
 - `src-tauri/target/release/surveyor.exe`
-- `src-tauri/target/release/bundle/nsis/SURVEYOR_2.0.0_x64-setup.exe`
+- `src-tauri/target/release/bundle/nsis/SURVEYOR_2.1.0_x64-setup.exe`
+
+To work on the interface without the desktop app, run `pnpm dev` and open the address it prints. The browser version uses sample data.
 
 > **Tip**: Because `rustls` is configured with the pure `ring` backend (`default-features = false`), **no CMake or NASM installation is required** to compile on Windows.
 
@@ -225,7 +311,7 @@ Release outputs are written to:
 
 ## Responsible Use
 
-SURVEYOR is designed for **authorized network administration, infrastructure auditing, diagnostics, and security education**. Only scan, probe, or benchmark hosts and networks you own or have explicit written permission to test.
+Surveyor is designed for **authorized network administration, infrastructure auditing, diagnostics, and security education**. Only scan, probe, or benchmark hosts and networks you own or have explicit written permission to test.
 
 ---
 

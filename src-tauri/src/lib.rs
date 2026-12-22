@@ -67,7 +67,6 @@ async fn analyze_endpoint(
     port_preset: Option<PortPreset>,
 ) -> Result<HostScanResult, String> {
     let (ip, hostname) = network::resolve_single_target(&target).await?;
-    let arp = network::load_arp_table().await;
     let ports = scanner::expand_ports(&port_preset.unwrap_or(PortPreset::Top100));
     let cfg = ScanConfig {
         targets: target,
@@ -75,8 +74,8 @@ async fn analyze_endpoint(
         scan_non_responsive: true,
         ..Default::default()
     };
-    let cancel = Arc::new(AtomicBool::new(false));
-    let host = scanner::scan_single_host(&ip, hostname, &ports, &cfg, &arp, cancel).await;
+    let shared = scanner::ScanShared::new(cfg.concurrency);
+    let host = scanner::scan_single_host(&ip, hostname, &ports, &cfg, &shared).await;
 
     let mut latest = state.latest_hosts.write().await;
     if let Some(existing) = latest.iter_mut().find(|h| h.ip == host.ip) {
